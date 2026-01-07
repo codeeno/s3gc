@@ -103,6 +103,13 @@ parser.add_argument(
     help="S3 secret key",
 )
 parser.add_argument(
+    "--s3-session-token",
+    "--s3sessiontoken",
+    dest="s3sessiontoken",
+    default="",
+    help="S3 session token",
+)
+parser.add_argument(
     "--s3secure",
     "--s3-secure",
     action="store_true",
@@ -450,6 +457,8 @@ class LogFormatter(logging.Formatter):
             filter_strings.append(args.chpass)
         if len(args.s3secretkey) > 3:
             filter_strings.append(args.s3secretkey)
+        if len(args.s3sessiontoken) > 3:
+            filter_strings.append(args.s3sessiontoken)
         return filter_strings
 
     filter_strings = get_filter_strings()
@@ -520,13 +529,14 @@ def connect_to_s3():
         os.environ["SSL_CERT_FILE"] = args.s3sslcertfile
 
     logger.info(
-        f"Connecting to S3, host:port={args.s3ip}:{args.s3port}, access_key={args.s3accesskey}, secret_key={args.s3secretkey}, secure={args.s3secure_flag}, region={args.s3region}"
+        f"Connecting to S3, host:port={args.s3ip}:{args.s3port}, access_key={args.s3accesskey}, secret_key={args.s3secretkey}, session_token={args.s3sessiontoken}, secure={args.s3secure_flag}, region={args.s3region}"
     )
     global minio_client
     minio_client = Minio(
         f"{args.s3ip}:{args.s3port}",
         access_key=args.s3accesskey,
         secret_key=args.s3secretkey,
+        session_token=args.s3sessiontoken,
         secure=args.s3secure_flag,
         region=args.s3region,
         http_client=urllib3.PoolManager(cert_reqs="CERT_NONE"),
