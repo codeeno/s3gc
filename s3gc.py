@@ -545,6 +545,8 @@ def connect_to_s3():
 
 def do_collect():
     logger.debug(f"start_after {args.collectafter}")
+    logger.info(f"Starting S3 object listing from bucket={args.s3bucket}, path={args.s3path}")
+
     objects = minio_client.list_objects(
         args.s3bucket, args.s3path, recursive=True, start_after=args.collectafter
     )
@@ -570,10 +572,14 @@ def do_collect():
         f"CREATE TABLE IF NOT EXISTS {tname} (objpath String, size Int64, last_modified DateTime, active Bool) ENGINE ReplacingMergeTree ORDER BY objpath PARTITION BY CRC32(objpath) % {args.samples}"
     )
     logger.debug(f"table created")
+    logger.info(f"Starting collection with batch size: {args.collectbatchsize}")
+
     go_on = True
     rest_row_nums = args.total  # None if not set
     num_inserted = 0
     total_size = 0
+    batch_count = 0
+
     while go_on:
         objs = []
         for batch_element in range(0, args.collectbatchsize):
@@ -586,9 +592,19 @@ def do_collect():
                     total_size += obj.size
             except StopIteration:
                 go_on = False
-        ch_client.insert(tname, objs, column_names=["objpath", "size", "last_modified", "active"])
-        logger.debug(f"{len(objs)} rows inserted in {tname}")
-        num_inserted += len(objs)
+
+        if objs:
+            ch_client.insert(tname, objs, column_names=["objpath", "size", "last_modified", "active"])
+            batch_count += 1
+            num_inserted += len(objs)
+
+            # Log progress every batch
+            logger.info(
+                f"Batch {batch_count}: inserted {len(objs)} objects "
+                f"(total: {num_inserted} objects, {total_size / (1024**3):.2f} GB)"
+            )
+            logger.debug(f"Last object in batch: {objs[-1][0]}")
+
         if rest_row_nums is not None:
             rest_row_nums -= len(objs)
             if rest_row_nums == 0 or go_on == False:
@@ -599,9 +615,13 @@ def do_collect():
                     else:
                         print(f"s3gc: No object")
                 break
+
+    logger.info("=" * 60)
     logger.info(
-        f"information about {num_inserted} objects of total size {total_size} is inserted in {tname}"
+        f"Collection complete: {num_inserted} objects, {total_size / (1024**3):.2f} GB total, {batch_count} batches"
     )
+    logger.info(f"Data stored in table: {tname}")
+    logger.info("=" * 60)
 
 
 def do_use():
